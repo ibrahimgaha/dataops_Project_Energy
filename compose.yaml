@@ -1,0 +1,8 @@
+services:
+  energyflow:
+    build: .
+    image: energyflow:dev
+    environment:
+      ENERGYFLOW_ENV: ${ENERGYFLOW_ENV:-dev}
+    volumes:
+      - ./data:/app/data

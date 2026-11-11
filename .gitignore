@@ -1,0 +1,33 @@
+# Local configuration can contain credentials.
+.env
+.env.*
+!.env.example
+.dlt/
+
+# Python environments and generated files.
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Large data belongs in local storage or DVC, not directly in Git.
+/data/*
+!/data/.gitkeep
+*.duckdb
+*.duckdb.wal
+
+# dbt generates these when it runs.
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+
+# Local editor and operating-system files.
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Temporary presentation renders, database copies and verification artifacts.
+/presentation/_build/

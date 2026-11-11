@@ -1,0 +1,6 @@
+# Only the environment-check script is needed for this first image.
+# Keeping local secrets and data out of the build context is intentional.
+**
+!Dockerfile
+!.dockerignore
+!check_environment.py

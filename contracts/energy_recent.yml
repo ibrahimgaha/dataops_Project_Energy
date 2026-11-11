@@ -1,0 +1,97 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: 6ddfa948-3744-5bf5-9f77-816904402878
+name: EnergyFlow energy_recent
+version: 1.0.0
+status: active
+description:
+  purpose: Public RTE observations used by EnergyFlow. Validation covers the fields required by the marts.
+  limitations: City temperature is a regional proxy. Missing values are quarantined. The project team
+    maintains the local product.
+team:
+  name: EnergyFlow project team
+schema:
+- name: energy_recent
+  logicalType: object
+  physicalType: table
+  properties:
+  - name: code_insee_region
+    logicalType: string
+    required: true
+    description: INSEE region code.
+    primaryKey: true
+    primaryKeyPosition: 1
+    customProperties:
+    - property: allowed_values
+      value:
+      - '11'
+      - '24'
+      - '27'
+      - '28'
+      - '32'
+      - '44'
+      - '52'
+      - '53'
+      - '75'
+      - '76'
+      - '84'
+      - '93'
+  - name: date_heure
+    logicalType: timestamp
+    required: true
+    description: Observation instant including its UTC offset.
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - property: interval_minutes
+      value: 15
+  - name: nature
+    logicalType: string
+    required: true
+    description: Publication quality status.
+    customProperties:
+    - property: allowed_values
+      value:
+      - Données temps réel
+  - name: consommation
+    logicalType: number
+    required: true
+    description: Power in MW. Signed generation readings are retained.
+    customProperties:
+    - property: minimum
+      value: 0
+  - name: thermique
+    logicalType: number
+    required: true
+    description: Power in MW. Signed generation readings are retained.
+  - name: nucleaire
+    logicalType: number
+    required: true
+    description: Power in MW. Signed generation readings are retained.
+  - name: eolien
+    logicalType: number
+    required: true
+    description: Wind power in MW. Numeric strings are accepted because the historical API uses text.
+  - name: solaire
+    logicalType: number
+    required: true
+    description: Power in MW. Signed generation readings are retained.
+  - name: hydraulique
+    logicalType: number
+    required: true
+    description: Power in MW. Signed generation readings are retained.
+  - name: bioenergies
+    logicalType: number
+    required: true
+    description: Power in MW. Signed generation readings are retained.
+customProperties:
+- property: source_owner
+  value: RTE
+- property: retention
+  value: P20Y
+- property: quarantine_retention
+  value: P90D
+- property: observation_freshness
+  value: 36h
+- property: source_url
+  value: https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-tr/

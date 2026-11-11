@@ -1,0 +1,17 @@
+energyflow:
+  target: "{{ env_var('ENERGYFLOW_ENV', 'dev') }}"
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('ENERGYFLOW_DATA_DIR', '../data') }}/dev.duckdb"
+      schema: analytics
+      threads: 1
+      settings:
+        TimeZone: UTC
+    prod:
+      type: duckdb
+      path: "{{ env_var('ENERGYFLOW_DATA_DIR', '../data') }}/prod.duckdb"
+      schema: analytics
+      threads: 1
+      settings:
+        TimeZone: UTC

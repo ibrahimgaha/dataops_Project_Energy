@@ -1,0 +1,19 @@
+name: energyflow
+version: "1.0.0"
+config-version: 2
+profile: energyflow
+model-paths: ["models"]
+test-paths: ["tests"]
+flags:
+  send_anonymous_usage_stats: false
+models:
+  energyflow:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

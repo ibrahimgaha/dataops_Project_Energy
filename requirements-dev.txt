@@ -1,0 +1,4 @@
+# Install only the development tools needed at this step.
+pytest==9.2.0
+ruff==0.17.3
+dvc==3.67.1

@@ -1,0 +1,243 @@
+version: 2
+models:
+  - name: stg_energy_history
+    description: "Historical RTE records with numeric types, UTC timestamps and quality priority."
+    columns:
+      - name: record_id
+        description: "Stable primary key for this model's grain."
+        data_tests: [unique, not_null]
+      - name: region_code
+        description: "INSEE region code."
+      - name: timestamp_utc
+        description: "UTC observation timestamp."
+  - name: stg_energy_recent
+    description: "Quarter-hourly provisional RTE records in the common energy staging shape."
+    columns:
+      - name: record_id
+        description: "Stable primary key for this model's grain."
+        data_tests: [unique, not_null]
+      - name: region_code
+        description: "INSEE region code."
+      - name: timestamp_utc
+        description: "UTC observation timestamp."
+  - name: stg_weather
+    description: "One temperature per region and UTC hour, preferring ERA5 over recent model estimates."
+    columns:
+      - name: weather_hour_id
+        description: "Stable primary key for this model's grain."
+        data_tests: [unique, not_null]
+      - name: region_code
+        description: "INSEE region code."
+      - name: hour_utc
+        description: "UTC hour."
+      - name: weather_source
+        description: "Preferred source, ERA5 or forecast."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["era5","forecast"]
+  - name: int_energy_hourly
+    description: "Energy per region and UTC hour after reconciling complete source intervals."
+    columns:
+      - name: energy_hour_id
+        description: "Stable primary key for this model's grain."
+        data_tests: [unique, not_null]
+      - name: region_code
+        description: "INSEE region code."
+      - name: hour_utc
+        description: "UTC hour."
+      - name: is_complete
+        description: "Whether both half-hours contain all required measurements."
+  - name: dim_region
+    description: "Region dimension with a representative city temperature proxy."
+    columns:
+      - name: region_code
+        description: "INSEE region code primary key."
+        data_tests: [unique, not_null]
+      - name: region_name
+        description: "Region name published by RTE."
+        data_tests: [not_null]
+      - name: proxy_city
+        description: "City used as the region temperature proxy."
+        data_tests: [not_null]
+      - name: latitude
+        description: "Requested city-centre latitude in decimal degrees."
+        data_tests: [not_null]
+      - name: longitude
+        description: "Requested city-centre longitude in decimal degrees."
+        data_tests: [not_null]
+  - name: dim_date
+    description: "French calendar dimension with daylight-saving-aware expected day lengths."
+    columns:
+      - name: date_day
+        description: "French calendar date primary key."
+        data_tests: [unique, not_null]
+      - name: year_number
+        description: "Calendar year."
+      - name: month_number
+        description: "Calendar month, 1 through 12."
+      - name: day_of_week
+        description: "ISO weekday, Monday 1 through Sunday 7."
+      - name: is_weekend
+        description: "Whether the day is Saturday or Sunday."
+      - name: expected_hours
+        description: "Number of hours in the Europe/Paris day."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [23,24,25]
+  - name: fct_energy_weather_hourly
+    description: "Incremental fact at one region and UTC hour, containing complete energy and temperature measurements."
+    columns:
+      - name: fact_id
+        description: "Stable primary key for this model's grain."
+        data_tests: [unique, not_null]
+      - name: region_code
+        description: "Foreign key to the region dimension."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_region')
+                field: region_code
+      - name: date_day
+        description: "Foreign key to the French calendar date dimension."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: hour_utc
+        description: "Unique hourly grain within each region, expressed in UTC."
+        data_tests: [not_null]
+      - name: hour_local
+        description: "Europe/Paris clock hour. Repeated autumn hours are distinguished by hour_utc."
+        data_tests: [not_null]
+      - name: consumption_mwh
+        description: "Approximate consumption electricity energy in MWh during the hour."
+        data_tests: [not_null]
+      - name: thermal_mwh
+        description: "Approximate thermal electricity energy in MWh during the hour."
+        data_tests: [not_null]
+      - name: nuclear_mwh
+        description: "Approximate nuclear electricity energy in MWh during the hour."
+        data_tests: [not_null]
+      - name: wind_mwh
+        description: "Approximate wind electricity energy in MWh during the hour."
+        data_tests: [not_null]
+      - name: solar_mwh
+        description: "Approximate solar electricity energy in MWh during the hour."
+        data_tests: [not_null]
+      - name: hydro_mwh
+        description: "Approximate hydro electricity energy in MWh during the hour."
+        data_tests: [not_null]
+      - name: bioenergy_mwh
+        description: "Approximate bioenergy electricity energy in MWh during the hour."
+        data_tests: [not_null]
+      - name: production_mwh
+        description: "Sum of the six generation categories, excluding exchanges, pumping and battery discharge."
+        data_tests: [not_null]
+      - name: renewable_mwh
+        description: "Wind plus solar plus hydro plus bioenergy. This is a category-based renewable proxy."
+        data_tests: [not_null]
+      - name: temperature_c
+        description: "Hourly temperature in Celsius near the region's representative city."
+        data_tests: [not_null]
+      - name: energy_status
+        description: "Lowest quality status used in the hour."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["definitive","consolidated","recent"]
+      - name: weather_source
+        description: "Temperature source selected by priority."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["era5","forecast"]
+      - name: is_complete
+        description: "All required energy intervals were present. Stored facts always have true."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true]
+      - name: source_loaded_at
+        description: "Latest ingestion or contract-validation timestamp among the selected energy and weather records."
+        data_tests: [not_null]
+      - name: renewable_share_pct
+        description: "Renewable proxy energy divided by total production times 100. Null when production is zero."
+      - name: built_at
+        description: "dbt build timestamp used to find subsequent source changes."
+        data_tests: [not_null]
+  - name: mart_region_daily
+    description: "Region and French-date summary of valid hourly facts, with explicit coverage indicators."
+    columns:
+      - name: region_day_id
+        description: "Stable primary key for this model's grain."
+        data_tests: [unique, not_null]
+      - name: region_code
+        description: "Foreign key to the region dimension."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_region')
+                field: region_code
+      - name: date_day
+        description: "Foreign key to the French calendar date dimension."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: consumption_mwh
+        description: "Sum of hourly consumption energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: thermal_mwh
+        description: "Sum of hourly thermal energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: nuclear_mwh
+        description: "Sum of hourly nuclear energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: wind_mwh
+        description: "Sum of hourly wind energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: solar_mwh
+        description: "Sum of hourly solar energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: hydro_mwh
+        description: "Sum of hourly hydro energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: bioenergy_mwh
+        description: "Sum of hourly bioenergy energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: production_mwh
+        description: "Sum of hourly production energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: renewable_mwh
+        description: "Sum of hourly renewable energy in MWh for available valid hours."
+        data_tests: [not_null]
+      - name: renewable_share_pct
+        description: "Energy-weighted renewable proxy share, using sums of energy rather than an average of hourly percentages."
+      - name: temperature_c
+        description: "Mean temperature across the valid hours included in this day."
+        data_tests: [not_null]
+      - name: valid_hours
+        description: "Number of valid joined hourly facts in the day."
+        data_tests: [not_null]
+      - name: expected_hours
+        description: "French day length from the date dimension, 23, 24 or 25 hours."
+        data_tests: [not_null]
+      - name: is_complete_day
+        description: "True when valid_hours equals expected_hours. Partial totals must be labelled in charts."
+        data_tests: [not_null]
+      - name: provisional_hours
+        description: "Number of included hours with recent RTE data or forecast temperature estimates."
+        data_tests: [not_null]

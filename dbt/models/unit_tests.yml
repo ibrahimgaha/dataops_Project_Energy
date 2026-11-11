@@ -1,0 +1,137 @@
+version: 2
+unit_tests:
+- name: hourly_energy_uses_duration_and_source_priority
+  description: Two historical half-hours outrank four recent quarters and convert MW to MWh.
+  model: int_energy_hourly
+  given:
+  - input: ref('stg_energy_history')
+    rows:
+    - region_code: '11'
+      timestamp_utc: '2024-01-01 00:00:00'
+      consumption_mw: 100
+      thermal_mw: 20
+      nuclear_mw: 0
+      wind_mw: 30
+      solar_mw: 10
+      hydro_mw: 0
+      bioenergy_mw: 0
+      interval_minutes: 30
+      energy_priority: 3
+      energy_status: definitive
+      loaded_at: '2024-01-02 00:00:00+00:00'
+      validation_error: null
+    - region_code: '11'
+      timestamp_utc: '2024-01-01 00:30:00'
+      consumption_mw: 300
+      thermal_mw: 20
+      nuclear_mw: 0
+      wind_mw: 30
+      solar_mw: 10
+      hydro_mw: 0
+      bioenergy_mw: 0
+      interval_minutes: 30
+      energy_priority: 2
+      energy_status: consolidated
+      loaded_at: '2024-01-02 00:00:00+00:00'
+      validation_error: null
+  - input: ref('stg_energy_recent')
+    rows:
+    - region_code: '11'
+      timestamp_utc: '2024-01-01 00:00:00'
+      consumption_mw: 900
+      thermal_mw: 20
+      nuclear_mw: 0
+      wind_mw: 30
+      solar_mw: 10
+      hydro_mw: 0
+      bioenergy_mw: 0
+      interval_minutes: 15
+      energy_priority: 1
+      energy_status: recent
+      loaded_at: '2024-01-03 00:00:00+00:00'
+      validation_error: null
+    - region_code: '11'
+      timestamp_utc: '2024-01-01 00:15:00'
+      consumption_mw: 900
+      thermal_mw: 20
+      nuclear_mw: 0
+      wind_mw: 30
+      solar_mw: 10
+      hydro_mw: 0
+      bioenergy_mw: 0
+      interval_minutes: 15
+      energy_priority: 1
+      energy_status: recent
+      loaded_at: '2024-01-03 00:00:00+00:00'
+      validation_error: null
+    - region_code: '11'
+      timestamp_utc: '2024-01-01 00:30:00'
+      consumption_mw: 900
+      thermal_mw: 20
+      nuclear_mw: 0
+      wind_mw: 30
+      solar_mw: 10
+      hydro_mw: 0
+      bioenergy_mw: 0
+      interval_minutes: 15
+      energy_priority: 1
+      energy_status: recent
+      loaded_at: '2024-01-03 00:00:00+00:00'
+      validation_error: null
+    - region_code: '11'
+      timestamp_utc: '2024-01-01 00:45:00'
+      consumption_mw: 900
+      thermal_mw: 20
+      nuclear_mw: 0
+      wind_mw: 30
+      solar_mw: 10
+      hydro_mw: 0
+      bioenergy_mw: 0
+      interval_minutes: 15
+      energy_priority: 1
+      energy_status: recent
+      loaded_at: '2024-01-03 00:00:00+00:00'
+      validation_error: null
+  expect:
+    rows:
+    - region_code: '11'
+      hour_utc: '2024-01-01 00:00:00'
+      consumption_mwh: 200
+      thermal_mwh: 20
+      wind_mwh: 30
+      solar_mwh: 10
+      is_complete: true
+      energy_status: consolidated
+- name: weather_prefers_era5_over_a_newer_forecast
+  description: A later provisional estimate must not replace ERA5 for the same region and hour.
+  model: stg_weather
+  given:
+  - input: source('raw', 'weather_hourly')
+    rows:
+    - code_insee_region: '11'
+      hour_utc: '2024-01-01 00:00:00+00:00'
+      temperature_2m: 4
+      weather_source: era5
+      proxy_city: Paris
+      latitude: 48.8589
+      longitude: 2.347
+      loaded_at: '2024-01-08 00:00:00+00:00'
+      validated_at: '2024-01-08 00:00:00+00:00'
+      validation_error: null
+    - code_insee_region: '11'
+      hour_utc: '2024-01-01 00:00:00+00:00'
+      temperature_2m: 12
+      weather_source: forecast
+      proxy_city: Paris
+      latitude: 48.8589
+      longitude: 2.347
+      loaded_at: '2024-01-09 00:00:00+00:00'
+      validated_at: '2024-01-09 00:00:00+00:00'
+      validation_error: null
+  expect:
+    rows:
+    - region_code: '11'
+      hour_utc: '2024-01-01 00:00:00'
+      temperature_c: 4
+      weather_source: era5
+      validation_error: null

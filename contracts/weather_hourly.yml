@@ -1,0 +1,121 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: 60a03a6d-6ed5-5a57-b283-4acbae2ad807
+name: EnergyFlow weather_hourly
+version: 1.0.0
+status: active
+description:
+  purpose: Public Open-Meteo observations used by EnergyFlow. Validation covers the fields required by
+    the marts.
+  limitations: City temperature is a regional proxy. Missing values are quarantined. The project team
+    maintains the local product.
+team:
+  name: EnergyFlow project team
+schema:
+- name: weather_hourly
+  logicalType: object
+  physicalType: table
+  properties:
+  - name: code_insee_region
+    logicalType: string
+    required: true
+    description: INSEE region code.
+    primaryKey: true
+    primaryKeyPosition: 1
+    customProperties:
+    - property: allowed_values
+      value:
+      - '11'
+      - '24'
+      - '27'
+      - '28'
+      - '32'
+      - '44'
+      - '52'
+      - '53'
+      - '75'
+      - '76'
+      - '84'
+      - '93'
+  - name: hour_utc
+    logicalType: timestamp
+    required: true
+    description: UTC hour extracted from the API hourly time array.
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - property: interval_minutes
+      value: 60
+  - name: weather_source
+    logicalType: string
+    required: true
+    description: ERA5 archive or provisional recent model estimates.
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - property: allowed_values
+      value:
+      - era5
+      - forecast
+  - name: temperature_2m
+    logicalType: number
+    required: true
+    description: Air temperature at two metres in Celsius.
+    customProperties:
+    - property: minimum
+      value: -90
+    - property: maximum
+      value: 60
+  - name: proxy_city
+    logicalType: string
+    required: true
+    description: Representative city used as a regional temperature proxy.
+  - name: latitude
+    logicalType: number
+    required: true
+    description: Latitude in decimal degrees.
+    customProperties:
+    - property: minimum
+      value: -90
+    - property: maximum
+      value: 90
+  - name: grid_latitude
+    logicalType: number
+    required: true
+    description: Latitude in decimal degrees.
+    customProperties:
+    - property: minimum
+      value: -90
+    - property: maximum
+      value: 90
+  - name: longitude
+    logicalType: number
+    required: true
+    description: Longitude in decimal degrees.
+    customProperties:
+    - property: minimum
+      value: -180
+    - property: maximum
+      value: 180
+  - name: grid_longitude
+    logicalType: number
+    required: true
+    description: Longitude in decimal degrees.
+    customProperties:
+    - property: minimum
+      value: -180
+    - property: maximum
+      value: 180
+customProperties:
+- property: source_owner
+  value: Open-Meteo
+- property: retention
+  value: P20Y
+- property: quarantine_retention
+  value: P90D
+- property: observation_freshness
+  value: 36h
+- property: era5_freshness
+  value: 8d
+- property: source_url
+  value: https://open-meteo.com/en/docs/historical-weather-api

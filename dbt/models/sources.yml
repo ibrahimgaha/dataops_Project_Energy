@@ -1,0 +1,52 @@
+version: 2
+sources:
+  - name: raw
+    schema: raw
+    description: "Bronze records loaded from public APIs by dlt."
+    tables:
+      - name: energy_history
+        description: "RTE half-hourly historical regional measurements."
+        config:
+          loaded_at_field: date_heure
+          freshness:
+            warn_after: {count: 90, period: day}
+            error_after: {count: 120, period: day}
+      - name: quarantine
+        description: "Idempotent historical log of rejected payloads. A repaired record retains its rejection history."
+        columns:
+          - name: rejection_id
+            description: "SHA-256 of source, contract version and canonical payload."
+          - name: source_name
+            description: "Source contract identifying the rejected input."
+          - name: reason
+            description: "Fields and validation rules that failed."
+          - name: payload
+            description: "JSON text of the input record or malformed response."
+          - name: rejected_at
+            description: "First recorded rejection time in UTC."
+          - name: contract_version
+            description: "Version of the source contract used for validation."
+      - name: energy_recent
+        description: "RTE quarter-hourly provisional regional measurements."
+        config:
+          loaded_at_field: date_heure
+          freshness:
+            warn_after: {count: 24, period: hour}
+            error_after: {count: 36, period: hour}
+      - name: weather_hourly
+        description: "Hourly temperature estimates, with ERA5 and recent forecast provenance."
+        config:
+          loaded_at_field: hour_utc
+          freshness:
+            warn_after: {count: 24, period: hour}
+            error_after: {count: 36, period: hour}
+            filter: "weather_source = 'forecast'"
+      - name: weather_archive
+        identifier: weather_hourly
+        description: "The same physical weather table, checked separately for delayed ERA5 freshness."
+        config:
+          loaded_at_field: hour_utc
+          freshness:
+            warn_after: {count: 7, period: day}
+            error_after: {count: 8, period: day}
+            filter: "weather_source = 'era5'"
