@@ -10,18 +10,18 @@ EnergyFlow combines RTE electricity data with Open-Meteo weather, loads DuckDB w
 - Step 2: project structure created and checked.
 - Step 3: Python environment, local Git/DVC and basic Docker startup configured. See the commands below.
 - Step 4: the local warehouse contains 2,173,213 valid, unique historical RTE rows covering 2013-01-01 through 2026-08-31. This exceeds the one-million-row requirement.
-- Step 5: the local weather warehouse contains 1,470,240 valid rows. ERA5 reaches 2026-11-30 and forecast records reach 2026-12-06.
+- Step 5: the local weather warehouse contains 1,473,120 valid rows. ERA5 reaches 2026-12-04 and forecast records reach 2026-12-11.
 - Step 6: incremental updates, correction windows and date-based backfill are implemented.
-- Step 7: eight dbt models, an incremental hourly fact and dimensions are implemented. The 11 December dbt build passed all 78 results and produced 1,113,285 hourly facts and 46,398 daily summaries.
+- Step 7: eight dbt models, an incremental hourly fact and dimensions are implemented. The 11 December dbt build passed all 78 results and produced 1,114,725 hourly facts and 46,458 daily summaries.
 - Step 8: source contracts, input validation, quarantine and two dbt unit tests are implemented.
-- Step 9: pull-request CI, sample-data dbt build, Compose validation, both Docker image builds, GHCR tag workflow, gitleaks scan and rollback instructions are configured; GitHub has not run these workflows for this branch.
+- Step 9: pull-request and branch-push CI, sample-data dbt build, Compose validation, both Docker image builds, GHCR tag workflow, gitleaks scan and rollback instructions are configured; the remote GitHub run status was not available locally.
 - Step 10: the Prefect daily flow, retry policy, date backfills and optional Discord webhook are implemented; the scheduled deployment has not been run because Docker is stopped.
 - Step 11: Prometheus metrics, alert rules and Grafana dashboard provisioning are configured; the services have not yet been started.
 - Step 12: Metabase image and three trusted-mart SQL questions are prepared. The first setup and cards still need the UI; the community driver was built for Metabase 63 while the image is pinned to 64.11, so their compatibility is unverified.
 - Step 13: Docker Compose and `start.ps1` define the platform services. The object-store image is the maintained Silo fork of MinIO; see ADR 0003.
-- Step 14: full platform verification is pending because Docker Desktop is stopped and this execution environment cannot resolve the public data API hosts.
+- Step 14: live API ingestion and dbt are verified. Full platform verification is pending because Docker Desktop is unavailable, so the Compose services and Metabase UI could not be started.
 
-The warehouse snapshot is dated 2026-12-06. RTE recent data currently reaches 2026-12-05; weather forecasts reach 2026-12-06. A daily update attempt on 2026-12-11 could not reach RTE because DNS resolution failed, so data for 2026-12-07 through 2026-12-10 has not been verified or loaded. The `dbt source freshness` check therefore reports energy_recent and weather sources as stale. Counts above are read directly from the local DuckDB file, not generated sample data.
+The warehouse was refreshed on 2026-12-11. RTE recent data reaches 2026-12-10 and weather forecasts reach 2026-12-11. The daily checkpoint advanced through 2026-12-10. dbt freshness passes for recent RTE and both weather checks; the historical RTE source warns because its latest archived date is 2026-08-31. Counts above are read directly from the local DuckDB file, not generated sample data.
 
 ## Business questions
 
@@ -304,10 +304,10 @@ Earlier verification on 11 November 2026 passed 20 pytest cases. The current ver
 | Raw table | Rows after Step 6 verification |
 | --- | ---: |
 | energy_history | 2,874,480 total (2,173,213 valid) |
-| energy_recent | 107,616 |
-| weather_hourly | 1,470,240 |
+| energy_recent | 113,376 |
+| weather_hourly | 1,473,120 |
 
-The saved daily checkpoint is 5 December 2026 and the saved historical publication boundary is 31 August 2026. Unit tests cover source boundaries, retention gaps, UTC date coverage, changed measurements, recovery of pending dlt packages, outage catch-up and checkpoint preservation after a failure.
+The saved daily checkpoint is 10 December 2026 and the saved historical publication boundary is 31 August 2026. Unit tests cover source boundaries, retention gaps, UTC date coverage, changed measurements, recovery of pending dlt packages, outage catch-up and checkpoint preservation after a failure.
 
 ## Step 7 dbt warehouse
 
@@ -326,9 +326,9 @@ Push-Location dbt
 Pop-Location
 ```
 
-The 11 December 2026 build completed 8 models, 68 data tests and 2 unit tests (78 results, all passed). Source freshness is a separate check: it currently reports the recent RTE and weather sources stale because the saved snapshot ends on 6 December and DNS blocked the refresh. Generated dbt docs and lineage are in `dbt/target/static_index.html` after `dbt docs generate`.
+The 11 December 2026 build completed 8 models, 68 data tests and 2 unit tests (78 results, all passed). The separate source freshness check passed for recent RTE and both weather checks; historical RTE returned a warning because its latest archived date is 31 August. Generated dbt docs and lineage are in `dbt/target/static_index.html` after `dbt docs generate`.
 
-The verified Gold counts are 12 regions, 5,087 calendar dates, 1,113,285 hourly facts and 46,398 region-day summaries. Partial observations are flagged in the fact and daily mart so consumers can filter them explicitly.
+The verified Gold counts are 12 regions, 5,092 calendar dates, 1,114,725 hourly facts and 46,458 region-day summaries. Partial observations are flagged in the fact and daily mart so consumers can filter them explicitly.
 
 ## Step 8 source contracts and quarantine
 
