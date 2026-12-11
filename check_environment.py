@@ -11,8 +11,14 @@ def main():
     if environment not in ("dev", "prod"):
         raise ValueError("ENERGYFLOW_ENV must be 'dev' or 'prod'.")
 
-    data_folder = Path(__file__).resolve().parent / "data"
-    data_folder.mkdir(exist_ok=True)
+    project_dir = Path(__file__).resolve().parent
+    configured_data_dir = os.environ.get("ENERGYFLOW_DATA_DIR")
+    if configured_data_dir:
+        candidate = Path(configured_data_dir)
+        data_folder = candidate if candidate.is_absolute() else (project_dir / candidate).resolve()
+    else:
+        data_folder = project_dir / "data"
+    data_folder.mkdir(parents=True, exist_ok=True)
 
     # Fail immediately if the future warehouse folder cannot be written to.
     # The temporary file is removed automatically when the check finishes.

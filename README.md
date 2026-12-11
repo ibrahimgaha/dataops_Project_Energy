@@ -2,21 +2,26 @@
 
 French electricity production, consumption and weather DataOps platform.
 
-EnergyFlow is a university project built step by step with simple Python functions and SQL. It will combine RTE electricity data with Open-Meteo weather data, load DuckDB with dlt, transform and test it with dbt, and publish trusted results to Metabase.
+EnergyFlow combines RTE electricity data with Open-Meteo weather, loads DuckDB with dlt, transforms and tests it with dbt, and prepares trusted Gold marts for Metabase.
 
 ## Current progress
 
 - Step 1: requirements analysis and dataset investigation completed. The historical Open-Meteo endpoint that timed out in Step 1 responded during Step 5.
 - Step 2: project structure created and checked.
 - Step 3: Python environment, local Git/DVC and basic Docker startup configured. See the commands below.
-- Step 4: historical RTE loader and partial backfill into DuckDB. The 2016 export stopped during download. Resume from 2016 to complete the planned electricity coverage.
-- Step 5: the full planned Open-Meteo archive and a seven-day recent sample are loaded and verified.
+- Step 4: the local warehouse contains 2,173,213 valid, unique historical RTE rows covering 2013-01-01 through 2026-08-31. This exceeds the one-million-row requirement.
+- Step 5: the local weather warehouse contains 1,470,240 valid rows. ERA5 reaches 2026-11-30 and forecast records reach 2026-12-06.
 - Step 6: incremental updates, correction windows and date-based backfill are implemented.
-- Step 7: eight dbt models, an incremental hourly fact, dimensions and generated documentation are built and tested.
+- Step 7: eight dbt models, an incremental hourly fact and dimensions are implemented. The 11 December dbt build passed all 78 results and produced 1,113,285 hourly facts and 46,398 daily summaries.
 - Step 8: source contracts, input validation, quarantine and two dbt unit tests are implemented.
-- Next, after approval: Step 9, GitHub Actions and CI/CD.
+- Step 9: pull-request CI, sample-data dbt build, Compose validation, both Docker image builds, GHCR tag workflow, gitleaks scan and rollback instructions are configured; GitHub has not run these workflows for this branch.
+- Step 10: the Prefect daily flow, retry policy, date backfills and optional Discord webhook are implemented; the scheduled deployment has not been run because Docker is stopped.
+- Step 11: Prometheus metrics, alert rules and Grafana dashboard provisioning are configured; the services have not yet been started.
+- Step 12: Metabase image and three trusted-mart SQL questions are prepared. The first setup and cards still need the UI; the community driver was built for Metabase 63 while the image is pinned to 64.11, so their compatibility is unverified.
+- Step 13: Docker Compose and `start.ps1` define the platform services. The object-store image is the maintained Silo fork of MinIO; see ADR 0003.
+- Step 14: full platform verification is pending because Docker Desktop is stopped and this execution environment cannot resolve the public data API hosts.
 
-The basic environment check and both data loaders run locally. The remaining platform components will be added in their approved steps.
+The warehouse snapshot is dated 2026-12-06. RTE recent data currently reaches 2026-12-05; weather forecasts reach 2026-12-06. A daily update attempt on 2026-12-11 could not reach RTE because DNS resolution failed, so data for 2026-12-07 through 2026-12-10 has not been verified or loaded. The `dbt source freshness` check therefore reports energy_recent and weather sources as stale. Counts above are read directly from the local DuckDB file, not generated sample data.
 
 ## Business questions
 
@@ -29,8 +34,9 @@ The basic environment check and both data loaders run locally. The remaining pla
 ```text
 Dataops Project/
 |-- README.md
-|-- STEP1_PLAN.md
-|-- STEP1_REQUIREMENTS.md
+|-- .github/workflows/
+|   |-- ci.yml
+|   `-- release.yml
 |-- check_environment.py
 |-- requirements-dev.txt
 |-- requirements.txt
@@ -46,9 +52,12 @@ Dataops Project/
 |-- ingestion/
 |   |-- ingest_energy.py
 |   |-- ingest_weather.py
+|   |-- update_data.py
 |   |-- validate_data.py
-|   `-- update_data.py
+|   |-- metrics.py
+|   `-- publish_marts.py
 |-- flows/
+|-- dashboard/queries/
 |-- dbt/
 |   |-- dbt_project.yml
 |   |-- profiles.yml
@@ -64,32 +73,37 @@ Dataops Project/
 |   |-- energy_recent.yml
 |   `-- weather_hourly.yml
 |-- tests/
-|   |-- test_energy.py
-|   |-- test_weather.py
-|   |-- test_validation.py
-|   `-- test_updates.py
+|   |-- fixtures/ci_sample/
+|   `-- test_*.py
 |-- data/
 |-- infrastructure/
+|   |-- prometheus/
+|   `-- grafana/
+|-- metabase/
 `-- docs/
 ```
 
 | Folder | What belongs here | First used |
 | --- | --- | --- |
 | `ingestion/` | Python loaders for RTE historical electricity and Open-Meteo weather. | Step 4 |
-| `flows/` | The daily Prefect workflow, later named `energy_flow.py`. | Step 10 |
+| `flows/` | Prefect daily deployment, retry policy, backfill parameters and alert handling. | Step 10 |
+| `ingestion/metrics.py` | Counters, run duration and source freshness for Prometheus. | Step 11 |
+| `ingestion/publish_marts.py` | Copies only Gold models to the dashboard's read-only DuckDB file. | Step 12 |
+| `dashboard/queries/` | Versioned SQL for the three required Metabase questions. | Step 12 |
+| `infrastructure/` | Prometheus scrape/rules and Grafana datasource/dashboard provisioning. | Step 11 |
+| `metabase/` | Metabase image with the community DuckDB connector. | Step 12 |
 | `dbt/models/staging/` | SQL models that clean source fields and types. | Step 7 |
 | `dbt/models/intermediate/` | SQL models that reconcile sources and aggregate electricity into hours. | Step 7 |
 | `dbt/models/marts/` | Trusted fact, dimension and summary models for Metabase. | Step 7 |
-| `dbt/tests/` | Singular SQL tests: each query returns rows that break a rule. Generic and unit test definitions will live beside their models in YAML. | Step 8 |
+| `dbt/tests/` | Two singular SQL tests; generic tests and two dbt unit tests are configured in YAML. | Step 8 |
 | `contracts/` | YAML source contracts describing expected data, ownership and retention. | Step 8 |
 | `tests/` | pytest tests for Python functions, such as `test_energy.py`. These are separate from dbt tests. | Step 4 |
-| `data/` | Generated local DuckDB files and downloaded data. Later, small real test samples will be tracked with DVC. | Step 4 |
-| `infrastructure/` | Prometheus, Grafana and other service configuration when required. | Step 11 |
-| `docs/` | Architecture diagram, decision records, runbook and game-day postmortem. | As relevant steps are implemented |
+| `data/` | Local DuckDB warehouse, checkpoint and published dashboard copy; ignored by Git. | Step 4 |
+| `docs/` | Architecture, ADRs, runbook, governance and game-day postmortem template. | Steps 9-14 |
 
 Empty folders contain a `.gitkeep` file. It is only a placeholder: Git tracks files rather than empty folders. It does not execute anything and can be removed when real files are added.
 
-The root configuration files were added in Step 3. `.venv/`, `.env` and `.git/` are local working files and are omitted from this overview. GitHub Actions workflows belong to Step 9.
+The root configuration files were added in Step 3. `.venv/`, `.env`, generated warehouse data and `.git/` are local working files and are omitted from this overview. GitHub Actions workflows are in `.github/workflows/`.
 
 ## Step 3 objective and files
 
@@ -98,17 +112,17 @@ Run a small Python program both on Windows and in Docker, with a separate develo
 | File | Why it exists |
 | --- | --- |
 | `check_environment.py` | Validates dev/prod selection, checks that the data folder is writable and prints the future warehouse path. |
-| `requirements-dev.txt` | Pins pytest for Python tests, Ruff for linting and DVC for the professor's required data versioning. |
+| `requirements-dev.txt` | Pins pytest, Ruff and DVC for local development. |
 | `pyproject.toml` | Gives Ruff a Python 3.11 target and simple error/import checks. This does not make the project a Python package. |
 | `.env.example` | Documents the environment setting; contains no credentials. |
 | `.gitignore` | Excludes local configuration, Python caches and large generated data. |
-| `.dockerignore` | Allows only the startup script and build files into the current Docker build context. |
+| `.dockerignore` | Includes runtime code and excludes local data, secrets and generated files from the image. |
 | `.gitattributes` | Keeps text line endings consistent across Windows and Linux. |
 | `Dockerfile` | Builds a small Python image and runs the check as a regular user. The base-image digest fixes its exact contents. |
-| `compose.yaml` | Defines one service, passes the environment name and mounts the local data folder. |
-| `.dvc/`, `.dvcignore` | Generated by DVC initialization. Actual reference samples and their storage will be configured later. |
+| `compose.yaml` | Defines the EnergyFlow flow, Prefect server, MinIO-compatible object storage, Prometheus, Grafana and Metabase. |
+| `.dvc/`, `.dvcignore` | DVC metadata is present, but no remote DVC storage is configured. Small CI fixtures are versioned directly in Git. |
 
-`.env` was copied locally from `.env.example`. Git ignores it and the Docker build context excludes it. Development tools and the ingestion packages stay in `.venv/`. The startup container uses Python's standard library.
+`.env` is ignored by Git and excluded from the Docker build context. Development tools stay in `.venv/`. The environment check itself uses Python's standard library; the image also installs runtime dependencies for the Prefect flow.
 
 ### Python setup on Windows
 
@@ -136,29 +150,28 @@ The program should print the Python version, `Environment: dev`, a path ending i
 
 ### Basic Docker startup
 
-Docker Desktop must be running in Linux-container mode. Copy the example only if `.env` does not already exist:
+Docker Desktop must be running in Linux-container mode. Build and run the image's simple startup check:
 
 ```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker compose config --quiet
-docker compose up --build --abort-on-container-exit --exit-code-from energyflow
+docker build -t energyflow:dev .
+docker run --rm -e ENERGYFLOW_ENV=dev --mount "type=bind,source=$((Resolve-Path .\data).Path),target=/app/data" energyflow:dev
 ```
 
-Expected result: the same success message, with `/app/data/dev.duckdb` as the future warehouse path. The container exits with code 0 because this step runs a check, not a continuously running service. The first build downloads the Python base image; later builds reuse cached layers.
+Expected result: `EnergyFlow environment check passed` and `/app/data/dev.duckdb` as the future warehouse path. This standalone check exits; Compose later runs the long-lived Prefect flow and supporting services. The first build downloads the Python base image; later builds reuse cached layers.
 
 The volume `./data:/app/data` connects the Windows data folder to the container folder so future warehouse files can survive container replacement. Compose reads `ENERGYFLOW_ENV` from `.env` and passes it to Python. Local Python uses the PowerShell environment, not the `.env` file; no dotenv dependency is needed for this check.
 
 To check production selection without changing `.env`:
 
 ```powershell
-docker compose run --rm -e ENERGYFLOW_ENV=prod energyflow
+docker run --rm -e ENERGYFLOW_ENV=prod --mount "type=bind,source=$((Resolve-Path .\data).Path),target=/app/data" energyflow:dev
 ```
 
-This should print `Environment: prod` and `/app/data/prod.duckdb`. An invalid value must exit with an error. At this stage, dev/prod only selects the future path; full deployment configuration will grow with the platform.
+This should print `Environment: prod` and `/app/data/prod.duckdb`. An invalid value must exit with an error. This basic image check only selects a data path; Compose has the separate dev/prod settings for the running platform.
 
 ### Git and DVC
 
-The local repository was initialized on `setup/development-environment`. No commit, remote or GitHub publication was created. DVC initialization may stage its own metadata automatically; inspect both staged and unstaged changes.
+The repository is connected to the team's GitHub `origin` remote. Inspect staged and unstaged changes before committing or publishing them.
 
 ```powershell
 git status --short
@@ -166,13 +179,13 @@ git diff --cached
 .\.venv\Scripts\dvc.exe status
 ```
 
-Git versions code and configuration; DVC will version small real reference samples without placing their contents directly in Git. The professor requires reviewed pull requests for changes to main. The first commit and shared GitHub repository still need the team's agreed workflow. Never run `dvc add data` for the whole warehouse; choose explicit reference samples in a later step.
+Git versions code and configuration. CI sample fixtures are small real-source examples stored in `tests/fixtures/ci_sample/`; the large local warehouse is ignored. A DVC remote is not configured, so DVC-backed sample storage is not currently in use. Never run `dvc add data` for the whole warehouse.
 
 ### Step 3 verification
 
-Checks cover local dev/prod startup, rejection of invalid environment values, write access to the data directory, Ruff linting, installed-package consistency, Git ignore behavior, DVC initialization and actual Docker startup. The exact run results are recorded in `docs/STEP3_VERIFICATION.md`.
+The local environment check, Ruff, package consistency, and the Dockerfile startup check are separate checks. The full Compose runtime is documented in [the runbook](docs/RUNBOOK.md); it requires Docker Desktop to be running.
 
-Step 3 used direct startup checks. The pytest suite begins with the Step 4 ingestion tests.
+Step 3 used direct startup checks. The current pytest suite also covers ingestion, validation, incremental updates, metrics and dashboard publication.
 
 ## Step 4 historical RTE backfill
 
@@ -215,7 +228,7 @@ with duckdb.connect("data/dev.duckdb", read_only=True) as connection:
 '@ | .\.venv\Scripts\python.exe -
 ```
 
-The total and distinct key counts should match. The million-row requirement counts historical observations in this table. Future dbt models will check measurement coverage and prepare the data for the weather join.
+The total and distinct key counts should match. The million-row requirement counts historical observations in this table. dbt later groups valid observations to hourly energy before joining weather.
 
 ## Step 5 hourly weather ingestion
 
@@ -223,7 +236,7 @@ The loader fetches hourly temperature at 2 metres in degrees Celsius. It request
 
 The region map in `ingestion/ingest_weather.py` assigns one representative city to each of the 12 RTE region codes. Temperature represents the model grid near that city and serves as a regional proxy. The loader stores the city, requested coordinates and returned grid coordinates. [French government geographic API](https://geo.api.gouv.fr/decoupage-administratif/communes)
 
-`prepare_rows` converts the response arrays into one row per region and UTC hour. It checks the location, units, timestamps and array lengths before a batch reaches DuckDB. Missing temperatures stay null and the log reports their count. dlt merges into `raw.weather_hourly` using region, UTC hour and weather source. This keeps the two sources traceable and makes reruns safe. When both sources cover an hour, a later dbt model should choose ERA5 before joining. Open-Meteo data is attributed under CC BY 4.0. [Open-Meteo licence](https://open-meteo.com/en/licence)
+`prepare_rows` converts the response arrays into one row per region and UTC hour. It checks the location, units, timestamps and array lengths before a batch reaches DuckDB. Missing temperatures stay null and the log reports their count. dlt merges into `raw.weather_hourly` using region, UTC hour and weather source. This keeps the two sources traceable and makes reruns safe. The staging model gives ERA5 priority when both sources cover an hour. Open-Meteo data is attributed under CC BY 4.0. [Open-Meteo licence](https://open-meteo.com/en/licence)
 
 Run from the project folder in PowerShell:
 
@@ -282,25 +295,25 @@ Explicit backfills merge the requested dates without advancing the daily checkpo
 
 The file `data/update_state_dev.json` records the last successful daily date and historical electricity publication boundary. Production uses `data/update_state_prod.json`. The command writes a temporary file and replaces the checkpoint after all loads complete. If a request or load fails, the previous checkpoint remains available and rerunning the command merges the dates again. Keep these files with the warehouse when backing it up, and run one writer per environment.
 
-The initial seven-day window bootstraps the daily process. The unfinished Step 4 electricity history and the 2026 weather dates preceding the daily windows still need their explicit historical backfills before full-period analysis.
+The initial seven-day window bootstraps the daily process. The local snapshot now contains over two million valid unique historical RTE rows and weather through 6 December 2026. The most recent refresh attempt could not resolve the public RTE host, so the missing dates after the snapshot still need an online update. `data/update_state_dev.json` remains at 5 December 2026.
 
 The relevant functions are short and separate. `energy_ranges` chooses the electricity source, `weather_ranges` converts calendar dates to UTC coverage, `update_range` calls the loaders, and `daily_update` handles overlap and successful progress. The existing loaders continue to perform the dlt merges. No additional dependencies were needed for this step.
 
-Verification on 11 November 2026 passed all 20 pytest cases, Ruff linting and the package consistency check. The real one-day backfill and repeated daily runs left unique keys and stable counts in all three tables:
+Earlier verification on 11 November 2026 passed 20 pytest cases. The current verified snapshot is larger; use `python -m ingestion.check_coverage --env dev` for its present counts rather than the historical counts below:
 
 | Raw table | Rows after Step 6 verification |
 | --- | ---: |
-| energy_history | 649,656 |
-| energy_recent | 8,064 |
-| weather_hourly | 1,373,184 |
+| energy_history | 2,874,480 total (2,173,213 valid) |
+| energy_recent | 107,616 |
+| weather_hourly | 1,470,240 |
 
-The saved daily checkpoint is 10 November 2026 and the saved historical publication boundary is 31 August 2026. Unit tests cover source boundaries, retention gaps, UTC date coverage, changed measurements, recovery of pending dlt packages, outage catch-up and checkpoint preservation after a failure.
+The saved daily checkpoint is 5 December 2026 and the saved historical publication boundary is 31 August 2026. Unit tests cover source boundaries, retention gaps, UTC date coverage, changed measurements, recovery of pending dlt packages, outage catch-up and checkpoint preservation after a failure.
 
 ## Step 7 dbt warehouse
 
 The warehouse has eight dbt models across analytics_staging, analytics_intermediate and analytics_marts. The Gold layer contains dim_region, dim_date, fct_energy_weather_hourly and mart_region_daily. The fact has one row per region and UTC hour, and its date dimension uses the French calendar.
 
-Read [the Step 7 dbt guide](docs/STEP7_DBT.md) for the file list, model explanations, schema diagram, incremental logic and data coverage limitations.
+The models are documented in `dbt/models/schema.yml`, and `docs/ARCHITECTURE.md` shows their place in the pipeline.
 
 From the project root in PowerShell:
 
@@ -313,17 +326,17 @@ Push-Location dbt
 Pop-Location
 ```
 
-The build creates eight models and runs 68 data tests. The four source freshness checks passed on 11 November 2026. Generated documentation and lineage are available in dbt/target/static_index.html.
+The 11 December 2026 build completed 8 models, 68 data tests and 2 unit tests (78 results, all passed). Source freshness is a separate check: it currently reports the recent RTE and weather sources stale because the saved snapshot ends on 6 December and DNS blocked the refresh. Generated dbt docs and lineage are in `dbt/target/static_index.html` after `dbt docs generate`.
 
-The verified Gold counts are 12 regions, 5,062 calendar dates, 186,180 valid hourly facts and 7,760 region-day summaries. Of those summaries, 44 are marked as partial days. Existing source gaps and missing measurements reduce the valid joined count. The Step 7 guide records the breakdown.
+The verified Gold counts are 12 regions, 5,087 calendar dates, 1,113,285 hourly facts and 46,398 region-day summaries. Partial observations are flagged in the fact and daily mart so consumers can filter them explicitly.
 
 ## Step 8 source contracts and quarantine
 
 Three source contracts now validate required fields, identities, numeric values and source-specific rules. The loaders preserve rejection evidence in raw.quarantine and mark keyed raw records with their validation result. The dbt models carry those results through to the marts.
 
-See [the Step 8 data-quality guide](docs/STEP8_DATA_QUALITY.md) for the file list, code explanations, ownership and retention policy, audit results and PowerShell commands.
+See `docs/DATA_GOVERNANCE.md` for data owners, retention and lineage, and `docs/RUNBOOK.md` for operational checks.
 
-The existing warehouse audit found 262,825 historical electricity records that fail the contract. Recent electricity and weather had no violations in the audited data. The two native dbt unit tests verify hourly source reconciliation and ERA5 priority.
+The current audit found 701,267 rejected rows in `energy_history` and no rejected rows in the saved `energy_recent` and weather tables. The historical source includes many missing nuclear measurements, so those records remain quarantined and are excluded from trusted marts. The two dbt unit tests verify hourly source reconciliation and ERA5 priority.
 
 ## Data layers
 
@@ -347,9 +360,14 @@ Get-ChildItem dbt -Directory -Recurse
 
 Expected result: the project files and folders shown above, plus local working folders such as `.venv`. No ingestion or service is started by these inspection commands.
 
-## Planning documents
+## Operations and project decisions
 
-- [Step 1 analysis and project plan](STEP1_PLAN.md): verified sources, join strategy, row-count estimates, technical risks and the fourteen-step plan.
-- [Requirements checklist](STEP1_REQUIREMENTS.md): mandatory features and their acceptance checks.
+- [Architecture and lineage](docs/ARCHITECTURE.md)
+- [Data governance](docs/DATA_GOVERNANCE.md)
+- [Runbook](docs/RUNBOOK.md)
+- [Rollback procedure](docs/ROLLBACK.md)
+- [Game-day postmortem template](docs/GAME_DAY_POSTMORTEM_TEMPLATE.md)
+- [Architecture decision records](docs/adr/)
+- [Metabase questions](dashboard/README.md)
 
-The local `.env` contains only the environment name. Every implementation step ends with relevant checks and approval before the next step.
+`start.ps1` creates local random credentials for the Compose services in the ignored `.env` file when needed. The local warehouse is currently a saved data snapshot; keeping daily data current requires internet access to RTE and Open-Meteo.

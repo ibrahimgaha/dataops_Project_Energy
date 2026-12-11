@@ -1,0 +1,18 @@
+groups:
+  - name: energyflow
+    rules:
+      - alert: EnergyFlowDataIsStale
+        expr: time() - max(energyflow_data_latest_timestamp_seconds) > 93600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: EnergyFlow source data is older than 26 hours
+
+      - alert: EnergyFlowHasRejectedRows
+        expr: increase(energyflow_rows_rejected_total[24h]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: EnergyFlow rejected one or more incoming rows

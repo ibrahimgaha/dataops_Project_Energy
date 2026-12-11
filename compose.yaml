@@ -2,7 +2,102 @@ services:
   energyflow:
     build: .
     image: energyflow:dev
+    command: ["python", "-m", "flows.energy_flow"]
     environment:
       ENERGYFLOW_ENV: ${ENERGYFLOW_ENV:-dev}
+      ENERGYFLOW_DATA_DIR: /app/data
+      ENERGYFLOW_CRON: ${ENERGYFLOW_CRON:-0 2 * * *}
+      PREFECT_API_URL: http://prefect-server:4200/api
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
     volumes:
       - ./data:/app/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      prefect-server:
+        condition: service_healthy
+
+  prefect-server:
+    image: prefecthq/prefect:3.9.6-python3.11
+    command: ["prefect", "server", "start", "--host", "0.0.0.0"]
+    environment:
+      PREFECT_SERVER_API_HOST: 0.0.0.0
+      PREFECT_UI_API_URL: http://localhost:4200/api
+    ports:
+      - "127.0.0.1:4200:4200"
+    volumes:
+      - prefect-data:/root/.prefect
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  minio:
+    # MinIO Community Edition is archived; Silo is its maintained compatible fork.
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Run start.ps1 to create local credentials}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run start.ps1 to create local credentials}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - object-store-data:/data
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "ready"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v3.8.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./infrastructure/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - energyflow
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Run start.ps1 to create local credentials}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Run start.ps1 to create local credentials}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+
+  metabase:
+    build: ./metabase
+    image: energyflow-metabase:dev
+    environment:
+      MB_PLUGINS_DIR: /plugins
+      MB_DB_FILE: /metabase-data/metabase.db
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data/metabase:/data:ro
+      - metabase-data:/metabase-data
+    depends_on:
+      - energyflow
+
+volumes:
+  prefect-data:
+  object-store-data:
+  prometheus-data:
+  grafana-data:
+  metabase-data:

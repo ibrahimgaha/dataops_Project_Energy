@@ -1,14 +1,13 @@
 """Backfill consolidated and definitive RTE electricity records into DuckDB."""
 
 import argparse
-import os
 from datetime import UTC, date, datetime, time, timedelta
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import dlt
 import requests
 
+from ingestion.config import get_data_dir, get_environment
 from ingestion.validate_data import quarantine_response, validate_batch
 
 RTE_EXPORT = (
@@ -16,7 +15,7 @@ RTE_EXPORT = (
     "eco2mix-regional-cons-def/exports/json"
 )
 PARIS = ZoneInfo("Europe/Paris")
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = get_data_dir()
 RTE_RECENT_EXPORT = RTE_EXPORT.replace("eco2mix-regional-cons-def", "eco2mix-regional-tr")
 
 
@@ -144,15 +143,12 @@ def main():
     parser.add_argument("--start-date", required=True, type=date.fromisoformat)
     parser.add_argument("--end-date", required=True, type=date.fromisoformat, help="Inclusive")
     parser.add_argument("--source", choices=["history", "recent"], default="history")
-    parser.add_argument(
-        "--env", choices=["dev", "prod"], default=os.getenv("ENERGYFLOW_ENV", "dev")
-    )
+    parser.add_argument("--env", choices=["dev", "prod"])
     args = parser.parse_args()
-    if args.env not in ("dev", "prod"):
-        parser.error("ENERGYFLOW_ENV must be 'dev' or 'prod'")
+    environment = get_environment(args.env)
     if args.start_date > args.end_date:
         parser.error("--start-date must be on or before --end-date")
-    backfill(args.start_date, args.end_date, DATA_DIR, args.env, args.source)
+    backfill(args.start_date, args.end_date, get_data_dir(), environment, args.source)
 
 
 if __name__ == "__main__":

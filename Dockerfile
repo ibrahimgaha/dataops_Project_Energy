@@ -6,12 +6,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Install runtime dependencies first to reuse Docker layer caching.
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
 # Use a regular user so the project does not run as root in the container.
 RUN useradd --create-home --uid 10001 energyflow \
-    && mkdir /app/data \
-    && chown energyflow:energyflow /app/data
+    && mkdir -p /app/data \
+    && chown -R energyflow:energyflow /app
 
-COPY check_environment.py .
+COPY --chown=energyflow:energyflow check_environment.py .
+COPY --chown=energyflow:energyflow ingestion ./ingestion
+COPY --chown=energyflow:energyflow flows ./flows
+COPY --chown=energyflow:energyflow contracts ./contracts
+COPY --chown=energyflow:energyflow dbt ./dbt
 
 USER energyflow
 

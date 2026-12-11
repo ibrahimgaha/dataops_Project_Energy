@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import os
 import tempfile
 from datetime import UTC, datetime
 from math import isfinite
@@ -12,7 +11,9 @@ from pathlib import Path
 import duckdb
 import yaml
 
-PROJECT_DIR = Path(__file__).resolve().parents[1]
+from ingestion.config import PROJECT_DIR, get_data_dir, get_environment
+from ingestion.metrics import record_validation_batch
+
 SOURCE_NAMES = ("energy_history", "energy_recent", "weather_hourly")
 METADATA = {"loaded_at", "validation_error", "validated_at"}
 
@@ -128,23 +129,34 @@ def save_rejections(rejected, data_dir, environment):
         connection.begin()
         ensure_quarantine(connection)
         if rejected:
-            connection.executemany(
-                """
-                INSERT INTO raw.quarantine VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT (rejection_id) DO NOTHING
-            """,
-                [
-                    (
-                        row["rejection_id"],
-                        row["source_name"],
-                        row["reason"],
-                        row["payload"],
-                        row["rejected_at"],
-                        row["contract_version"],
-                    )
-                    for row in rejected
-                ],
-            )
+            unique_rows = {}
+            for row in rejected:
+                unique_rows.setdefault(row["rejection_id"], row)
+            temporary_path = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", suffix=".jsonl", dir=data_dir, delete=False
+                ) as temporary:
+                    temporary_path = Path(temporary.name)
+                    for row in unique_rows.values():
+                        temporary.write(json.dumps(row, ensure_ascii=False) + "\n")
+                connection.execute(
+                    """
+                    INSERT INTO raw.quarantine
+                    SELECT rejection_id, source_name, reason, payload,
+                           rejected_at::TIMESTAMPTZ, contract_version
+                    FROM read_json(?, columns={
+                        'rejection_id': 'VARCHAR', 'source_name': 'VARCHAR', 'reason': 'VARCHAR',
+                        'payload': 'VARCHAR', 'rejected_at': 'VARCHAR',
+                        'contract_version': 'VARCHAR'
+                    })
+                    ON CONFLICT (rejection_id) DO NOTHING
+                """,
+                    [str(temporary_path)],
+                )
+            finally:
+                if temporary_path is not None:
+                    temporary_path.unlink(missing_ok=True)
         connection.commit()
 
 
@@ -172,6 +184,7 @@ def validate_batch(rows, source, data_dir, environment):
         marked.append({**record, "validation_error": reason or None, "validated_at": now})
     # Persist rejection evidence even when an invalid key prevents the raw load.
     save_rejections(rejected, data_dir, environment)
+    record_validation_batch(source, len(rows), len(rejected))
     print(
         f"Contract {source}: {len(rows) - len(rejected):,} valid, {len(rejected):,} rejected",
         flush=True,
@@ -261,10 +274,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env", choices=["dev", "prod"])
     args = parser.parse_args()
-    environment = args.env or os.getenv("ENERGYFLOW_ENV", "dev")
-    if environment not in ("dev", "prod"):
-        parser.error("ENERGYFLOW_ENV must be 'dev' or 'prod'")
-    audit_warehouse(PROJECT_DIR / "data", environment)
+    environment = get_environment(args.env)
+    audit_warehouse(get_data_dir(), environment)
 
 
 if __name__ == "__main__":

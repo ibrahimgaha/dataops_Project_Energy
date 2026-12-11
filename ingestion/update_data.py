@@ -145,10 +145,11 @@ def main():
     if start_date and not start_date <= end_date < today:
         parser.error("Choose completed French calendar dates with start on or before end")
     coverage = energy_coverage()
+    data_dir = energy.get_data_dir()
     if start_date:
-        update_range(start_date, end_date, energy.DATA_DIR, environment, coverage, archive_end)
+        update_range(start_date, end_date, data_dir, environment, coverage, archive_end)
     else:
-        daily_update(energy.DATA_DIR, environment, today, coverage, archive_end)
+        daily_update(data_dir, environment, today, coverage, archive_end)
 
 
 if __name__ == "__main__":

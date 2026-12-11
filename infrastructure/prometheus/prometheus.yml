@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: energyflow
+    static_configs:
+      - targets: ["energyflow:8000"]
+
+rule_files:
+  - /etc/prometheus/alerts.yml

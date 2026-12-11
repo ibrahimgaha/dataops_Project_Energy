@@ -1,0 +1,40 @@
+{
+  "id": null,
+  "uid": "energyflow-ops",
+  "title": "EnergyFlow Operations",
+  "tags": ["energyflow", "dataops"],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Pipeline duration (seconds)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{"expr": "rate(energyflow_pipeline_duration_seconds_sum[1h]) / rate(energyflow_pipeline_duration_seconds_count[1h])", "refId": "A"}]
+    },
+    {
+      "id": 2,
+      "title": "Rows processed in the last 24 hours",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0},
+      "targets": [{"expr": "sum(increase(energyflow_rows_processed_total[24h]))", "refId": "A"}]
+    },
+    {
+      "id": 3,
+      "title": "Rows rejected in the last 24 hours",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0},
+      "targets": [{"expr": "sum(increase(energyflow_rows_rejected_total[24h]))", "refId": "A"}]
+    },
+    {
+      "id": 4,
+      "title": "Data age by source (hours)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8},
+      "targets": [{"expr": "(time() - energyflow_data_latest_timestamp_seconds) / 3600", "legendFormat": "{{source}}", "refId": "A"}]
+    }
+  ]
+}

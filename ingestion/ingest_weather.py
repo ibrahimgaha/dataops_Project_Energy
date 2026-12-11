@@ -1,20 +1,19 @@
 """Load hourly Open-Meteo temperatures for the 12 RTE regions."""
 
 import argparse
-import os
 from datetime import UTC, date, datetime, time, timedelta
 from math import isfinite
-from pathlib import Path
 from time import monotonic, sleep
 
 import dlt
 import requests
 
+from ingestion.config import get_data_dir, get_environment
 from ingestion.validate_data import quarantine_response, validate_batch
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 RECENT_URL = "https://api.open-meteo.com/v1/forecast"
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = get_data_dir()
 BATCH_DAYS = 84
 REQUEST_INTERVAL = 9
 
@@ -179,9 +178,7 @@ def main():
     parser.add_argument("--end-date", type=date.fromisoformat, help="Last UTC archive date")
     parser.add_argument("--env", choices=["dev", "prod"])
     args = parser.parse_args()
-    environment = args.env or os.getenv("ENERGYFLOW_ENV", "dev")
-    if environment not in ("dev", "prod"):
-        parser.error("ENERGYFLOW_ENV must be 'dev' or 'prod'")
+    environment = get_environment(args.env)
 
     today = datetime.now(UTC).date()
     if args.recent_days is not None:
@@ -195,7 +192,7 @@ def main():
             parser.error("Choose an inclusive archive date range ending before today (UTC)")
         start_date, end_date, source = args.start_date, args.end_date, "era5"
 
-    ingest_weather(start_date, end_date, source, DATA_DIR, environment)
+    ingest_weather(start_date, end_date, source, get_data_dir(), environment)
 
 
 if __name__ == "__main__":

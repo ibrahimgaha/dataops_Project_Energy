@@ -1,6 +1,20 @@
-# Only the environment-check script is needed for this first image.
-# Keeping local secrets and data out of the build context is intentional.
+# Keep local secrets, databases, and caches out of the Docker build context.
 **
 !Dockerfile
 !.dockerignore
+!requirements.txt
 !check_environment.py
+!ingestion/**
+!flows/**
+!contracts/**
+!dbt/**
+!dbt/dbt_project.yml
+!dbt/profiles.yml
+!dbt/models/**
+!dbt/tests/**
+!tests/fixtures/**
+dbt/target/**
+dbt/logs/**
+dbt/dbt_packages/**
+**/__pycache__/**
+**/*.pyc
