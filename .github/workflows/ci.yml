@@ -1,9 +1,7 @@
-name: CI
+name: EnergyFlow CI
 
-on:
-  pull_request:
-  push:
-  workflow_dispatch:
+# Quoting the event key avoids YAML 1.1 tools treating "on" as a boolean.
+"on": [push, pull_request, workflow_dispatch]
 
 jobs:
   secret-scan:
