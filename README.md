@@ -14,7 +14,7 @@ EnergyFlow combines RTE electricity data with Open-Meteo weather, loads DuckDB w
 - Step 6: incremental updates, correction windows and date-based backfill are implemented.
 - Step 7: eight dbt models, an incremental hourly fact and dimensions are implemented. The 11 December dbt build passed all 78 results and produced 1,114,725 hourly facts and 46,458 daily summaries.
 - Step 8: source contracts, input validation, quarantine and two dbt unit tests are implemented.
-- Step 9: pull-request and branch-push CI, sample-data dbt build, Compose validation, both Docker image builds, GHCR tag workflow, gitleaks scan and rollback instructions are configured; the remote GitHub run status was not available locally.
+- Step 9: pull-request and branch-push CI, sample-data dbt build, Compose validation, both Docker image builds, GHCR tag workflow, gitleaks scan and rollback instructions are configured. GitHub Actions run #4 passed all three jobs on 2026-12-11.
 - Step 10: the Prefect daily flow, retry policy, date backfills and optional Discord webhook are implemented; the scheduled deployment has not been run because Docker is stopped.
 - Step 11: Prometheus metrics, alert rules and Grafana dashboard provisioning are configured; the services have not yet been started.
 - Step 12: Metabase image and three trusted-mart SQL questions are prepared. The first setup and cards still need the UI; the community driver was built for Metabase 63 while the image is pinned to 64.11, so their compatibility is unverified.
